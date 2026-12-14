@@ -17,34 +17,15 @@ class SettingsScreen extends ConsumerWidget {
     AppStrings s,
     String currentIp,
   ) async {
-    final controller = TextEditingController(text: currentIp);
     final updatedIp = await showDialog<String>(
       context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: Text(s.deviceIpLabel),
-          content: TextField(
-            controller: controller,
-            keyboardType: TextInputType.url,
-            autofocus: true,
-            decoration: const InputDecoration(
-              hintText: '192.168.4.1',
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(s.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(controller.text),
-              child: Text(s.save),
-            ),
-          ],
-        );
-      },
+      builder: (dialogContext) => _EditIpDialog(
+        title: s.deviceIpLabel,
+        initialIp: currentIp,
+        cancelLabel: s.cancel,
+        saveLabel: s.save,
+      ),
     );
-    controller.dispose();
 
     if (updatedIp != null && updatedIp.trim().isNotEmpty) {
       final ok = await ref
@@ -472,6 +453,64 @@ class _SegmentButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _EditIpDialog extends StatefulWidget {
+  const _EditIpDialog({
+    required this.title,
+    required this.initialIp,
+    required this.cancelLabel,
+    required this.saveLabel,
+  });
+
+  final String title;
+  final String initialIp;
+  final String cancelLabel;
+  final String saveLabel;
+
+  @override
+  State<_EditIpDialog> createState() => _EditIpDialogState();
+}
+
+class _EditIpDialogState extends State<_EditIpDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialIp);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: TextField(
+        controller: _controller,
+        keyboardType: TextInputType.url,
+        autofocus: true,
+        decoration: const InputDecoration(
+          hintText: '10.2.47.84:8000',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(widget.cancelLabel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          child: Text(widget.saveLabel),
+        ),
+      ],
     );
   }
 }

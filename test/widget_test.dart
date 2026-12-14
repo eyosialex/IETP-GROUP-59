@@ -122,11 +122,59 @@ void main() {
     expect(
       recordedRequests.any(
         (entry) =>
-            entry.contains('POST http://192.168.4.1/control') &&
+            entry.contains('POST http://10.2.47.84:8000/control') &&
             entry.contains('"mode":"manual"'),
       ),
       isTrue,
     );
+  });
+
+  testWidgets('Home Dashboard and Control support FastAPI 0-180 angle, humidity, and light', (
+    tester,
+  ) async {
+    final service = NodeMcuService(
+      client: MockClient((request) async {
+        if (request.url.path == '/status') {
+          return http.Response(
+            jsonEncode({
+              'angle': 135,
+              'temperature': 28.5,
+              'humidity': 60.0,
+              'light': 1500,
+              'mode': 'automatic',
+              'mqtt_connected': true,
+              'device_available': true,
+              'device_status': 'online',
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/control') {
+          return http.Response(request.body, 200);
+        }
+        return http.Response('Not found', 404);
+      }),
+    );
+
+    await tester.pumpWidget(buildApp(initialLocation: '/home', service: service));
+    await tester.pumpAndSettle();
+
+    expect(find.text('135°'), findsOneWidget);
+    expect(find.text('28.5°C'), findsOneWidget);
+    expect(find.text('60%'), findsOneWidget);
+    expect(find.text('1500'), findsOneWidget);
+    expect(find.text('ESP32: Online'), findsOneWidget);
+
+    await tester.tap(find.text('Control'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Manual'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('180°'), findsOneWidget);
+    final slider = tester.widget<Slider>(find.byType(Slider));
+    expect(slider.max, 180.0);
+    expect(slider.value, 135.0);
   });
 
   testWidgets('Settings edits NodeMCU IP, switches theme/language, and logs out', (

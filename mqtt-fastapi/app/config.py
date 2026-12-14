@@ -61,5 +61,5 @@ def get_settings() -> Settings:
         mqtt_topic_commands=os.getenv("MQTT_TOPIC_COMMANDS", "windowfacade/servo/set"),
         mqtt_topic_response=os.getenv("MQTT_TOPIC_RESPONSE", "windowfacade/status"),
         mqtt_max_messages=_get_int_env("MQTT_MAX_MESSAGES", 200, min_value=1),
-        device_timeout_seconds=_get_int_env("DEVICE_TIMEOUT_SECONDS", 15, min_value=1),
+        device_timeout_seconds=_get_int_env("DEVICE_TIMEOUT_SECONDS", 60, min_value=1),
     )

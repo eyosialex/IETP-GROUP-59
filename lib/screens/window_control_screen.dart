@@ -201,10 +201,10 @@ class WindowControlScreen extends ConsumerWidget {
                         ),
                       ),
                       child: Slider(
-                        value: state.louverAngle,
+                        value: state.louverAngle.clamp(0, 180),
                         min: 0,
-                        max: 90,
-                        divisions: 90,
+                        max: 180,
+                        divisions: 180,
                         onChanged: notifier.setLouverAnglePreview,
                         onChangeEnd: notifier.commitLouverAngle,
                       ),
@@ -216,12 +216,12 @@ class WindowControlScreen extends ConsumerWidget {
                         children: [
                           _AngleTick(degree: '0°', label: s.closedLabel),
                           _AngleTick(
-                            degree: '45°',
+                            degree: '90°',
                             label: s.balancedLabel,
                             centered: true,
                           ),
                           _AngleTick(
-                            degree: '90°',
+                            degree: '180°',
                             label: s.fullOpenLabel,
                             alignEnd: true,
                           ),

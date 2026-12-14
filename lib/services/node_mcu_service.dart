@@ -10,24 +10,48 @@ class NodeMcuStatus {
     required this.angle,
     required this.temperatureCelsius,
     required this.mode,
+    this.humidityPercent,
+    this.lightIntensity,
+    this.calculatedAngle,
+    this.actualServoPosition,
+    this.mqttConnected,
+    this.deviceAvailable,
+    this.deviceStatus,
   });
 
   final double angle;
-  final int temperatureCelsius;
+  final double? temperatureCelsius;
   final OperatingMode mode;
+  final double? humidityPercent;
+  final int? lightIntensity;
+  final int? calculatedAngle;
+  final int? actualServoPosition;
+  final bool? mqttConnected;
+  final bool? deviceAvailable;
+  final String? deviceStatus;
 
   factory NodeMcuStatus.fromJson(Map<String, dynamic> json) {
-    final rawAngle = (json['angle'] as num?)?.toDouble() ?? 45.0;
-    final rawTemp =
-        (json['temperature'] as num? ?? json['temp'] as num?)?.round() ?? 26;
+    final rawAngle = (json['angle'] as num?)?.toDouble() ?? 0.0;
+    final rawTemp = (json['temperature'] as num? ?? json['temp'] as num?)?.toDouble();
+    final rawHumidity = (json['humidity'] as num?)?.toDouble();
+    final rawLight = (json['light'] as num?)?.round();
+    final rawCalcAngle = (json['calculated_angle'] as num?)?.round();
+    final rawActualPos = (json['actual_servo_position'] as num?)?.round();
     final rawMode = (json['mode'] as String? ?? 'automatic').toLowerCase();
 
     return NodeMcuStatus(
-      angle: rawAngle.clamp(0.0, 90.0),
+      angle: rawAngle.clamp(0.0, 180.0),
       temperatureCelsius: rawTemp,
       mode: rawMode.startsWith('man')
           ? OperatingMode.manual
           : OperatingMode.automatic,
+      humidityPercent: rawHumidity,
+      lightIntensity: rawLight,
+      calculatedAngle: rawCalcAngle,
+      actualServoPosition: rawActualPos,
+      mqttConnected: json['mqtt_connected'] as bool?,
+      deviceAvailable: json['device_available'] as bool?,
+      deviceStatus: json['device_status'] as String?,
     );
   }
 }
@@ -40,15 +64,15 @@ class NodeMcuException implements Exception {
   String toString() => message;
 }
 
-/// HTTP REST client for communicating with the Smart Facade NodeMCU over Wi-Fi.
+/// HTTP REST client for communicating with the Smart Facade FastAPI backend (or NodeMCU).
 ///
-/// Expected endpoints on the NodeMCU:
-/// - `GET /status` -> `{"angle": 45, "temperature": 26, "mode": "automatic"}`
+/// Expected endpoints:
+/// - `GET /status` -> `{"angle": 88, "temperature": 28.5, "humidity": 60, "light": 1500, "mode": "automatic", ...}`
 /// - `POST /control` -> `{"mode": "manual", "angle": 45}`
 class NodeMcuService {
   NodeMcuService({
     http.Client? client,
-    this.timeout = const Duration(seconds: 3),
+    this.timeout = const Duration(seconds: 5),
   }) : _client = client ?? http.Client();
 
   final http.Client _client;
@@ -96,7 +120,7 @@ class NodeMcuService {
     final uri = buildEndpoint(deviceIp, '/control');
     final body = jsonEncode({
       'mode': mode == OperatingMode.manual ? 'manual' : 'automatic',
-      'angle': angle.round().clamp(0, 90),
+      'angle': angle.round().clamp(0, 180),
     });
 
     try {

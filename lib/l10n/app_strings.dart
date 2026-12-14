@@ -105,6 +105,10 @@ class AppStrings {
     'Haala foddaa ofii keessaniin sirreessaa.',
   );
   String get temperature => _pick('Temperature', 'ሙቀት', 'Ho’a');
+  String get humidity => _pick('Humidity', 'እርጥበት', 'Jiidhina');
+  String get lightIntensity => _pick('Light', 'ብርሃን', 'Ifa');
+  String get esp32Device => _pick('ESP32', 'ESP32', 'ESP32');
+  String get waiting => _pick('Waiting', 'በመጠባበቅ ላይ', 'Eegaa jira');
   String get systemStatus => _pick('System Status', 'የስርዓት ሁኔታ', 'Haala Sirnaa');
   String get connected => _pick('Connected', 'ተገናኝቷል', 'Walqabateera');
   String get offline => _pick('Offline', 'ከመስመር ውጭ', 'Sarara Ala');

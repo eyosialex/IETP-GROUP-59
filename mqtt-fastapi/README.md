@@ -84,10 +84,10 @@ MQTT_BROKER_PORT=1883
 
 ## Windows CMD Testing Procedure
 
-1. Start FastAPI inside `D:\IETP\IETP-GROUP-49\mqtt-fastapi`:
+1. Start FastAPI inside `D:\IETP\IETP-GROUP-49\mqtt-fastapi` (bind to `0.0.0.0` so a phone on the same Wi-Fi can connect):
    ```cmd
    .venv\Scripts\activate.bat
-   uvicorn app.main:app --reload
+   uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
    ```
 2. Start either your **Wokwi ESP32 simulation** (on `broker.emqx.io:1883`) or the local simulator against Mosquitto:
    ```cmd

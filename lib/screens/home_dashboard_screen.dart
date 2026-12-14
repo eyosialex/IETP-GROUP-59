@@ -9,6 +9,20 @@ import '../widgets/brand_widgets.dart';
 class HomeDashboardScreen extends ConsumerWidget {
   const HomeDashboardScreen({super.key});
 
+  String _formatTemperature(double? value) {
+    if (value == null) return '--';
+    return value == value.roundToDouble()
+        ? '${value.round()}°C'
+        : '${value.toStringAsFixed(1)}°C';
+  }
+
+  String _formatHumidity(double? value) {
+    if (value == null) return '--';
+    return value == value.roundToDouble()
+        ? '${value.round()}%'
+        : '${value.toStringAsFixed(1)}%';
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(smartFacadeProvider);
@@ -113,49 +127,32 @@ class HomeDashboardScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 14),
-            SurfaceCard(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 26,
-                        height: 26,
-                        decoration: BoxDecoration(
-                          color: colors.softMintBg,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Icon(
-                          Icons.thermostat,
-                          size: 16,
-                          color: colors.primary,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        s.temperature,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: colors.textSecondary,
-                        ),
-                      ),
-                    ],
+            _SensorMetricCard(
+              icon: Icons.thermostat,
+              label: s.temperature,
+              value: _formatTemperature(state.temperatureCelsius),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: _SensorMetricCard(
+                    icon: Icons.water_drop_outlined,
+                    label: s.humidity,
+                    value: _formatHumidity(state.humidityPercent),
                   ),
-                  const SizedBox(height: 10),
-                  Text(
-                    '${state.temperatureCelsius}°C',
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.5,
-                      color: colors.textPrimary,
-                    ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _SensorMetricCard(
+                    icon: Icons.wb_sunny_outlined,
+                    label: s.lightIntensity,
+                    value: state.lightIntensity != null
+                        ? '${state.lightIntensity}'
+                        : '--',
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
             const SizedBox(height: 14),
             SurfaceCard(
@@ -171,6 +168,16 @@ class HomeDashboardScreen extends ConsumerWidget {
                     ),
                   ),
                   const Spacer(),
+                  if (state.isConnected && !state.isReconnecting) ...[
+                    Text(
+                      '${s.esp32Device}: ${state.deviceAvailable ? 'Online' : (state.deviceStatus == 'waiting' ? s.waiting : s.offline)}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
                   Container(
                     width: 7,
                     height: 7,
@@ -197,6 +204,72 @@ class HomeDashboardScreen extends ConsumerWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _SensorMetricCard extends StatelessWidget {
+  const _SensorMetricCard({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return SurfaceCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: colors.softMintBg,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  icon,
+                  size: 16,
+                  color: colors.primary,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: colors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.5,
+              color: colors.textPrimary,
+            ),
+          ),
+        ],
       ),
     );
   }

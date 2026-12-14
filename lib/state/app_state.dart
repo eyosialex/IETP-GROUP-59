@@ -16,8 +16,15 @@ class SmartFacadeState {
     this.operatingMode = OperatingMode.automatic,
     this.louverAngle = 45,
     this.temperatureCelsius = 26,
-    this.deviceIp = '192.168.4.1',
+    this.humidityPercent,
+    this.lightIntensity,
+    this.calculatedAngle,
+    this.actualServoPosition,
+    this.deviceIp = '10.2.47.84:8000',
     this.isConnected = true,
+    this.mqttConnected = false,
+    this.deviceAvailable = false,
+    this.deviceStatus = 'waiting',
     this.isReconnecting = false,
     this.lastError,
     this.isAuthenticated = false,
@@ -29,9 +36,16 @@ class SmartFacadeState {
   final AppLanguage language;
   final OperatingMode operatingMode;
   final double louverAngle;
-  final int temperatureCelsius;
+  final double? temperatureCelsius;
+  final double? humidityPercent;
+  final int? lightIntensity;
+  final int? calculatedAngle;
+  final int? actualServoPosition;
   final String deviceIp;
   final bool isConnected;
+  final bool mqttConnected;
+  final bool deviceAvailable;
+  final String deviceStatus;
   final bool isReconnecting;
   final String? lastError;
   final bool isAuthenticated;
@@ -46,9 +60,19 @@ class SmartFacadeState {
     AppLanguage? language,
     OperatingMode? operatingMode,
     double? louverAngle,
-    int? temperatureCelsius,
+    double? temperatureCelsius,
+    bool clearTemperature = false,
+    double? humidityPercent,
+    bool clearHumidity = false,
+    int? lightIntensity,
+    bool clearLight = false,
+    int? calculatedAngle,
+    int? actualServoPosition,
     String? deviceIp,
     bool? isConnected,
+    bool? mqttConnected,
+    bool? deviceAvailable,
+    String? deviceStatus,
     bool? isReconnecting,
     String? lastError,
     bool clearError = false,
@@ -61,9 +85,22 @@ class SmartFacadeState {
       language: language ?? this.language,
       operatingMode: operatingMode ?? this.operatingMode,
       louverAngle: louverAngle ?? this.louverAngle,
-      temperatureCelsius: temperatureCelsius ?? this.temperatureCelsius,
+      temperatureCelsius: clearTemperature
+          ? null
+          : (temperatureCelsius ?? this.temperatureCelsius),
+      humidityPercent: clearHumidity
+          ? null
+          : (humidityPercent ?? this.humidityPercent),
+      lightIntensity: clearLight
+          ? null
+          : (lightIntensity ?? this.lightIntensity),
+      calculatedAngle: calculatedAngle ?? this.calculatedAngle,
+      actualServoPosition: actualServoPosition ?? this.actualServoPosition,
       deviceIp: deviceIp ?? this.deviceIp,
       isConnected: isConnected ?? this.isConnected,
+      mqttConnected: mqttConnected ?? this.mqttConnected,
+      deviceAvailable: deviceAvailable ?? this.deviceAvailable,
+      deviceStatus: deviceStatus ?? this.deviceStatus,
       isReconnecting: isReconnecting ?? this.isReconnecting,
       lastError: clearError ? null : (lastError ?? this.lastError),
       isAuthenticated: isAuthenticated ?? this.isAuthenticated,
@@ -112,17 +149,31 @@ class SmartFacadeNotifier extends StateNotifier<SmartFacadeState> {
     _pollTimer = null;
   }
 
+  void _applyRemoteStatus(NodeMcuStatus status, {bool preserveSlider = false}) {
+    state = state.copyWith(
+      louverAngle: preserveSlider ? state.louverAngle : status.angle,
+      temperatureCelsius: status.temperatureCelsius,
+      clearTemperature: status.temperatureCelsius == null,
+      humidityPercent: status.humidityPercent,
+      clearHumidity: status.humidityPercent == null,
+      lightIntensity: status.lightIntensity,
+      clearLight: status.lightIntensity == null,
+      calculatedAngle: status.calculatedAngle,
+      actualServoPosition: status.actualServoPosition,
+      operatingMode: status.mode,
+      mqttConnected: status.mqttConnected ?? state.mqttConnected,
+      deviceAvailable: status.deviceAvailable ?? state.deviceAvailable,
+      deviceStatus: status.deviceStatus ?? state.deviceStatus,
+      isConnected: true,
+      clearError: true,
+    );
+  }
+
   Future<bool> refreshStatus() async {
     try {
       final status = await _nodeMcu.fetchStatus(state.deviceIp);
       if (!mounted) return false;
-      state = state.copyWith(
-        louverAngle: _isDraggingSlider ? state.louverAngle : status.angle,
-        temperatureCelsius: status.temperatureCelsius,
-        operatingMode: status.mode,
-        isConnected: true,
-        clearError: true,
-      );
+      _applyRemoteStatus(status, preserveSlider: _isDraggingSlider);
       return true;
     } on NodeMcuException catch (error) {
       if (!mounted) return false;
@@ -150,13 +201,11 @@ class SmartFacadeNotifier extends StateNotifier<SmartFacadeState> {
         angle: state.louverAngle,
       );
       if (!mounted) return;
-      state = state.copyWith(
-        isConnected: true,
-        clearError: true,
-        louverAngle: updated?.angle ?? state.louverAngle,
-        temperatureCelsius:
-            updated?.temperatureCelsius ?? state.temperatureCelsius,
-      );
+      if (updated != null) {
+        _applyRemoteStatus(updated);
+      } else {
+        state = state.copyWith(isConnected: true, clearError: true);
+      }
     } on NodeMcuException catch (error) {
       if (!mounted) return;
       state = state.copyWith(isConnected: false, lastError: error.message);
@@ -165,13 +214,13 @@ class SmartFacadeNotifier extends StateNotifier<SmartFacadeState> {
 
   void setLouverAnglePreview(double angle) {
     _isDraggingSlider = true;
-    final clamped = angle.clamp(0.0, 90.0);
+    final clamped = angle.clamp(0.0, 180.0);
     state = state.copyWith(louverAngle: clamped);
   }
 
   Future<void> commitLouverAngle(double angle) async {
     _isDraggingSlider = false;
-    final clamped = angle.clamp(0.0, 90.0);
+    final clamped = angle.clamp(0.0, 180.0);
     state = state.copyWith(louverAngle: clamped);
     try {
       final updated = await _nodeMcu.sendControl(
@@ -180,13 +229,11 @@ class SmartFacadeNotifier extends StateNotifier<SmartFacadeState> {
         angle: clamped,
       );
       if (!mounted) return;
-      state = state.copyWith(
-        isConnected: true,
-        clearError: true,
-        louverAngle: updated?.angle ?? clamped,
-        temperatureCelsius:
-            updated?.temperatureCelsius ?? state.temperatureCelsius,
-      );
+      if (updated != null) {
+        _applyRemoteStatus(updated);
+      } else {
+        state = state.copyWith(isConnected: true, clearError: true);
+      }
     } on NodeMcuException catch (error) {
       if (!mounted) return;
       state = state.copyWith(isConnected: false, lastError: error.message);

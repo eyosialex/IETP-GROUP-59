@@ -6,6 +6,7 @@ import logging
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 
 from app.config import get_settings
@@ -68,6 +69,14 @@ app = FastAPI(
     version=settings.app_version,
     description="FastAPI backend communicating bidirectionally with Eclipse Mosquitto and Wokwi ESP32 over MQTT.",
     lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
