@@ -25,7 +25,7 @@ def _utc_now_iso() -> str:
 
 
 class SimulatedESP8266:
-    """Simulates an ESP8266 device publishing telemetry and responding to LED commands."""
+    """Simulates the Wokwi ESP32 Window Facade device publishing sensor data and moving the servo."""
 
     def __init__(
         self,
@@ -45,7 +45,7 @@ class SimulatedESP8266:
         self.response_topic = response_topic
         self.keepalive = keepalive
 
-        self.led_state = "OFF"
+        self.current_angle = 0
         self._connected_event = threading.Event()
         self._stop_event = threading.Event()
         self._telemetry_count = 0
@@ -120,60 +120,32 @@ class SimulatedESP8266:
         self._handle_disconnect(f"rc={rc}", rc != 0)
 
     def _on_message(self, client: mqtt.Client, userdata: Any, msg: mqtt.MQTTMessage) -> None:
-        """Handle incoming command messages from FastAPI."""
-        raw_payload = msg.payload.decode("utf-8", errors="replace")
-        print(f"\n[{self.device_id}] Command received on {msg.topic}: {raw_payload}", flush=True)
+        """Handle incoming servo angle commands from FastAPI."""
+        raw_payload = msg.payload.decode("utf-8", errors="replace").strip()
+        print(f"\n[{self.device_id}] MQTT command received on {msg.topic}: {raw_payload}", flush=True)
 
-        try:
-            data = json.loads(raw_payload)
-        except json.JSONDecodeError as exc:
-            print(f"[{self.device_id}] Invalid JSON command: {exc}", flush=True)
-            return
-
-        if not isinstance(data, dict):
-            print(f"[{self.device_id}] Ignoring non-object command payload", flush=True)
-            return
-
-        target_device = data.get("device_id")
-        if target_device and target_device != self.device_id:
-            print(
-                f"[{self.device_id}] Ignoring command addressed to {target_device}",
-                flush=True,
-            )
-            return
-
-        command = str(data.get("command", "")).strip().upper()
-        self._execute_command(command)
-
-    def _execute_command(self, command: str) -> None:
-        """Simulate LED_ON / LED_OFF hardware state transitions and publish an acknowledgment."""
-        if command == "LED_ON":
-            self.led_state = "ON"
-            ack_status = "acknowledged"
-            detail = "LED turned ON (GPIO simulated)"
-        elif command == "LED_OFF":
-            self.led_state = "OFF"
-            ack_status = "acknowledged"
-            detail = "LED turned OFF (GPIO simulated)"
+        target_angle: int | None = None
+        if raw_payload.lstrip("+-").isdigit():
+            target_angle = int(raw_payload)
         else:
-            ack_status = "unsupported_command"
-            detail = f"Unsupported command: {command or '<empty>'}"
+            try:
+                data = json.loads(raw_payload)
+            except json.JSONDecodeError:
+                print(f"[{self.device_id}] Ignoring invalid command payload: {raw_payload}", flush=True)
+                return
+            if isinstance(data, dict) and isinstance(data.get("angle"), (int, float)) and not isinstance(data.get("angle"), bool):
+                target_angle = int(round(float(data["angle"])))
 
-        print(f"[{self.device_id}] Action: {detail} | LED state={self.led_state}", flush=True)
+        if target_angle is None or not (0 <= target_angle <= 180):
+            print(f"[{self.device_id}] Ignoring out-of-range servo angle: {raw_payload}", flush=True)
+            return
 
-        response_payload = {
-            "device_id": self.device_id,
-            "command": command or "UNKNOWN",
-            "status": ack_status,
-            "led_state": self.led_state,
-            "message": detail,
-            "timestamp": _utc_now_iso(),
-        }
-        self._publish_json(self.response_topic, response_payload, wait=False)
+        self.current_angle = target_angle
+        print(f"[{self.device_id}] Window angle updated: {self.current_angle}", flush=True)
+        self._publish_raw(self.response_topic, str(self.current_angle), wait=False)
 
-    def _publish_json(self, topic: str, payload: dict[str, Any], wait: bool = True) -> None:
-        """Serialize a dict as JSON and publish to Mosquitto."""
-        serialized = json.dumps(payload, ensure_ascii=False)
+    def _publish_raw(self, topic: str, serialized: str, wait: bool = True) -> None:
+        """Publish a serialized string payload to MQTT."""
         info = self._client.publish(topic, serialized, qos=1)
         if info.rc == mqtt.MQTT_ERR_SUCCESS:
             # Never call wait_for_publish() from Paho's network callback thread (deadlocks PUBACK).
@@ -183,27 +155,30 @@ class SimulatedESP8266:
         else:
             print(f"[{self.device_id}] Failed to publish to {topic} (rc={info.rc})", flush=True)
 
+    def _publish_json(self, topic: str, payload: dict[str, Any], wait: bool = True) -> None:
+        """Serialize a dict as JSON and publish to MQTT."""
+        self._publish_raw(topic, json.dumps(payload, ensure_ascii=False), wait=wait)
+
     def publish_telemetry(self) -> None:
-        """Publish simulated temperature/humidity telemetry matching ESP8266 payload format."""
+        """Publish simulated temperature, humidity, and light telemetry matching Wokwi sketch.ino."""
         self._telemetry_count += 1
         if self._telemetry_count == 1:
             temperature = 28.5
-            humidity = 65
+            humidity = 60.0
+            light = 1500
         else:
-            temperature = round(28.5 + random.uniform(-0.8, 0.8), 1)
-            humidity = max(0, min(100, int(round(65 + random.uniform(-2, 2)))))
+            temperature = round(28.5 + random.uniform(-1.5, 1.5), 2)
+            humidity = round(max(0.0, min(100.0, 60.0 + random.uniform(-3.0, 3.0))), 2)
+            light = max(0, min(4095, int(round(1500 + random.uniform(-300, 300)))))
 
         telemetry = {
-            "device_id": self.device_id,
             "temperature": temperature,
             "humidity": humidity,
-            "status": "online",
-            "led_state": self.led_state,
-            "timestamp": _utc_now_iso(),
+            "light": light,
         }
         self._publish_json(self.telemetry_topic, telemetry)
 
-    def run(self, telemetry_interval: float = 10.0, run_once: bool = False) -> None:
+    def run(self, telemetry_interval: float = 3.0, run_once: bool = False) -> None:
         """Connect to Mosquitto, publish telemetry, and listen for commands."""
         print(
             f"[{self.device_id}] Starting simulator -> broker {self.broker_host}:{self.broker_port}",
@@ -239,15 +214,15 @@ class SimulatedESP8266:
 
 
 def parse_args() -> argparse.Namespace:
-    """Parse optional CLI overrides for the simulated ESP8266 device."""
-    parser = argparse.ArgumentParser(description="Simulated ESP8266 MQTT IoT Device")
+    """Parse optional CLI overrides for the simulated Wokwi ESP32 device."""
+    parser = argparse.ArgumentParser(description="Simulated Wokwi ESP32 Window Facade Device")
     parser.add_argument("--host", default=os.getenv("MQTT_BROKER_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.getenv("MQTT_BROKER_PORT", "1883")))
-    parser.add_argument("--device-id", default=os.getenv("SIMULATOR_DEVICE_ID", "ESP8266_001"))
+    parser.add_argument("--device-id", default=os.getenv("SIMULATOR_DEVICE_ID", "ESP32_WOKWI"))
     parser.add_argument(
         "--interval",
         type=float,
-        default=float(os.getenv("SIMULATOR_TELEMETRY_INTERVAL", "10")),
+        default=float(os.getenv("SIMULATOR_TELEMETRY_INTERVAL", "3")),
         help="Seconds between periodic telemetry messages",
     )
     parser.add_argument(
@@ -265,9 +240,9 @@ def main() -> None:
         broker_host=args.host,
         broker_port=args.port,
         device_id=args.device_id,
-        telemetry_topic=os.getenv("MQTT_TOPIC_TELEMETRY", "test/device/telemetry"),
-        commands_topic=os.getenv("MQTT_TOPIC_COMMANDS", "test/device/commands"),
-        response_topic=os.getenv("MQTT_TOPIC_RESPONSE", "test/device/response"),
+        telemetry_topic=os.getenv("MQTT_TOPIC_TELEMETRY", "windowfacade/sensors"),
+        commands_topic=os.getenv("MQTT_TOPIC_COMMANDS", "windowfacade/servo/set"),
+        response_topic=os.getenv("MQTT_TOPIC_RESPONSE", "windowfacade/status"),
         keepalive=int(os.getenv("MQTT_KEEPALIVE", "60")),
     )
 

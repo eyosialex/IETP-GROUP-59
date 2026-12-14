@@ -39,6 +39,7 @@ class Settings:
     mqtt_topic_commands: str
     mqtt_topic_response: str
     mqtt_max_messages: int
+    device_timeout_seconds: int
 
     @property
     def mqtt_subscribe_topics(self) -> tuple[str, ...]:
@@ -56,8 +57,9 @@ def get_settings() -> Settings:
         mqtt_broker_port=_get_int_env("MQTT_BROKER_PORT", 1883, min_value=1),
         mqtt_keepalive=_get_int_env("MQTT_KEEPALIVE", 60, min_value=5),
         mqtt_client_id=os.getenv("MQTT_CLIENT_ID", "fastapi-mqtt-backend"),
-        mqtt_topic_telemetry=os.getenv("MQTT_TOPIC_TELEMETRY", "test/device/telemetry"),
-        mqtt_topic_commands=os.getenv("MQTT_TOPIC_COMMANDS", "test/device/commands"),
-        mqtt_topic_response=os.getenv("MQTT_TOPIC_RESPONSE", "test/device/response"),
+        mqtt_topic_telemetry=os.getenv("MQTT_TOPIC_TELEMETRY", "windowfacade/sensors"),
+        mqtt_topic_commands=os.getenv("MQTT_TOPIC_COMMANDS", "windowfacade/servo/set"),
+        mqtt_topic_response=os.getenv("MQTT_TOPIC_RESPONSE", "windowfacade/status"),
         mqtt_max_messages=_get_int_env("MQTT_MAX_MESSAGES", 200, min_value=1),
+        device_timeout_seconds=_get_int_env("DEVICE_TIMEOUT_SECONDS", 15, min_value=1),
     )

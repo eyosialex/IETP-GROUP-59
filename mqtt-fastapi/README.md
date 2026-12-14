@@ -1,6 +1,6 @@
-# FastAPI ↔ Mosquitto MQTT Communication
+# FastAPI ↔ Mosquitto / Wokwi ESP32 Window Facade MQTT Integration
 
-Milestone 1 implementation verifying bidirectional MQTT communication between a **FastAPI** backend (using **Paho MQTT**), an existing **Eclipse Mosquitto** Windows service (`127.0.0.1:1883`), and a standalone **simulated ESP8266 IoT device**.
+Bidirectional MQTT communication between the **FastAPI** backend (using **Paho MQTT**), the local **Eclipse Mosquitto** Windows service (`D:\Mosquitto`, port `1883`), and the **Wokwi ESP32 Window Facade** simulation (or the local Python simulator).
 
 ## Architecture
 
@@ -9,129 +9,99 @@ FastAPI Backend (app/main.py)
     │
     │ Paho MQTT Client (app/mqtt_client.py)
     ▼
-Mosquitto MQTT Broker (127.0.0.1:1883 - Existing Windows Service)
-    │
-    │ MQTT Communication
-    ▼
-Simulated IoT Device (simulator/device.py)
+Local Mosquitto (127.0.0.1:1883) ◄──[optional Mosquitto bridge]──► broker.emqx.io:1883
+                                                                        ▲
+                                                                        │ MQTT (Wi-Fi: Wokwi-GUEST)
+                                                                        ▼
+                                                             Wokwi ESP32 Window Facade
+                                                        (DHT22 + Light Sensor + Servo Motor)
 ```
 
-### MQTT Topics
+> **Note for Browser-Based Wokwi Simulations:**
+> Wokwi runs in the cloud and cannot connect directly to `127.0.0.1:1883` on Windows. Keep FastAPI on `127.0.0.1:1883` by adding a Mosquitto bridge in `D:\Mosquitto\mosquitto.conf` to `broker.emqx.io:1883` (or set `MQTT_BROKER_HOST=broker.emqx.io` in `mqtt-fastapi/.env` to connect FastAPI directly to `broker.emqx.io`).
 
-- `test/device/telemetry`: Device publishes JSON telemetry (`device_id`, `temperature`, `humidity`, `status`). FastAPI subscribes and validates incoming payloads.
-- `test/device/commands`: FastAPI publishes JSON commands (`device_id`, `command`) triggered via `POST /mqtt/publish`. Simulated device subscribes and executes commands (`LED_ON`, `LED_OFF`).
-- `test/device/response`: Simulated device publishes command acknowledgments. FastAPI subscribes, validates, and stores responses.
+### MQTT Topics & Message Formats
 
-## Project Structure & File Responsibilities
+- `windowfacade/sensors` (ESP32 → FastAPI):
+  ```json
+  {
+    "temperature": 28.5,
+    "humidity": 60,
+    "light": 1500
+  }
+  ```
+- `windowfacade/servo/set` (FastAPI → ESP32):
+  Plain integer servo angle string `"0"`–`"180"` (matches `message.toInt()` in `sketch.ino`).
+- `windowfacade/status` (ESP32 → FastAPI):
+  Actual servo position confirmation as `"0"`–`"180"` (also accepts `"online"` / `"offline"` or structured JSON status).
+
+### Automatic Window Regulation Formula
+
+When in `automatic` mode, each valid sensor reading calculates the servo angle using **only temperature and light** (higher temperature opens the window further; higher light reduces the opening angle to limit excessive sunlight):
 
 ```text
-mqtt-fastapi/
-│
-├── app/
-│   ├── __init__.py       # Marks app as a Python package
-│   ├── config.py         # Loads .env settings and validates runtime configuration
-│   ├── mqtt_client.py    # Thread-safe Paho MQTT v2 client manager (connect, auto-reconnect, subscribe, publish, validate, buffer)
-│   └── main.py           # FastAPI application, lifespan MQTT startup/shutdown, and REST endpoints
-│
-├── simulator/
-│   └── device.py         # Independent simulated ESP8266 device (telemetry publisher & LED command handler)
-│
-├── requirements.txt      # Python dependencies (FastAPI, Uvicorn, Paho MQTT, python-dotenv, Pydantic)
-├── .env.example          # Example environment variables for broker host/port and topic names
-└── README.md             # Setup, architecture, and Windows CMD testing guide
+temp_score     = clamp((temperature - 20) / 20, 0, 1)
+light_score    = 1 - clamp(light / 4095, 0, 1)
+combined_score = (0.7 * temp_score) + (0.3 * light_score)
+servo_angle    = round(combined_score * 180)
 ```
+
+The resulting `servo_angle` (`0`–`180`) is stored and published to `windowfacade/servo/set`.
+
+## Connecting Wokwi (`broker.emqx.io`) to Local `D:\Mosquitto`
+
+### Option A: Mosquitto Bridge (Preserves FastAPI on `127.0.0.1:1883`)
+
+Add to `D:\Mosquitto\mosquitto.conf` and restart the `mosquitto` service:
+
+```conf
+connection emqx-wokwi-bridge
+address broker.emqx.io:1883
+topic windowfacade/# both 0
+cleansession true
+try_private false
+notifications false
+```
+
+### Option B: Point FastAPI Directly to `broker.emqx.io`
+
+Create `mqtt-fastapi/.env`:
+
+```env
+MQTT_BROKER_HOST=broker.emqx.io
+MQTT_BROKER_PORT=1883
+```
+
+## API Endpoints
+
+- `GET /` — Welcome message and endpoint directory
+- `GET /health` — Backend health, MQTT connection status, and window summary
+- `GET /status` — Latest temperature, humidity, light, calculated angle, target angle, actual servo position, mode, movement status, MQTT connection status, and ESP32 availability
+- `POST /control` — Switch mode (`automatic` / `manual`) or send manual servo angle (`0`–`180`) / shorthand (`open`, `close`)
+- `GET /mqtt/status` — MQTT connection status + latest sensor/servo/availability summary
+- `POST /mqtt/publish` — Publish JSON or scalar message to any MQTT topic
+- `GET /mqtt/messages` — Thread-safe list of received MQTT messages with validation status
 
 ## Windows CMD Testing Procedure
 
-Open **Command Prompt (`cmd.exe`)** and run each step in order.
-
-### Test 1: Verify Existing Mosquitto Service
-
-Do **not** install or launch another `mosquitto` process. Verify the existing Windows service is running:
-
-```cmd
-sc query mosquitto
-```
-
-Confirm `STATE` shows `4  RUNNING`.
-
-### Test 2: Create Virtual Environment & Install Dependencies
-
-Navigate to `mqtt-fastapi`, create `.venv`, activate it, and install packages:
-
-```cmd
-cd /d D:\IETP\IETP-GROUP-49\mqtt-fastapi
-python -m venv .venv
-.venv\Scripts\activate.bat
-pip install -r requirements.txt
-```
-
-*(Optional)* Copy `.env.example` to `.env` if you want to customize settings:
-
-```cmd
-copy .env.example .env
-```
-
-### Test 3: Start FastAPI Backend
-
-In Terminal 1 (with `.venv` activated inside `D:\IETP\IETP-GROUP-49\mqtt-fastapi`):
-
-```cmd
-uvicorn app.main:app --reload
-```
-
-Expected output:
-- FastAPI starts on `http://127.0.0.1:8000`.
-- MQTT client connects to `127.0.0.1:1883`.
-- Backend subscribes to `test/device/telemetry` and `test/device/response`.
-
-### Test 4: Start the Simulated IoT Device
-
-Open a **second** Command Prompt window and run:
-
-```cmd
-cd /d D:\IETP\IETP-GROUP-49\mqtt-fastapi
-.venv\Scripts\activate.bat
-python simulator\device.py
-```
-
-Expected result:
-- Device connects to Mosquitto (`127.0.0.1:1883`) and subscribes to `test/device/commands`.
-- Device publishes telemetry JSON to `test/device/telemetry`.
-- Terminal 1 (FastAPI) logs the received and validated telemetry message.
-
-### Test 5: Publish Commands (`LED_ON` / `LED_OFF`)
-
-1. Open Swagger UI in your browser:
-   `http://127.0.0.1:8000/docs`
-2. Call `POST /mqtt/publish` with:
-
-```json
-{
-  "topic": "test/device/commands",
-  "message": {
-    "device_id": "ESP8266_001",
-    "command": "LED_ON"
-  }
-}
-```
-
-Or run via `curl` in a third Command Prompt window:
-
-```cmd
-curl -X POST "http://127.0.0.1:8000/mqtt/publish" -H "Content-Type: application/json" -d "{\"topic\":\"test/device/commands\",\"message\":{\"device_id\":\"ESP8266_001\",\"command\":\"LED_ON\"}}"
-```
-
-Expected result:
-- FastAPI publishes the command to `test/device/commands`.
-- Terminal 2 (simulated device) prints the received `LED_ON` command and updates simulated LED state to `ON`.
-- Simulated device publishes an acknowledgment to `test/device/response`.
-- Terminal 1 (FastAPI) receives, validates, and prints the acknowledgment.
-- Calling `GET http://127.0.0.1:8000/mqtt/messages` returns all telemetry and acknowledgment messages received during the session.
-
-### Additional Endpoints
-
-- `GET /` — Welcome message and endpoint directory
-- `GET /health` — Backend health and MQTT connection details
-- `GET /mqtt/status` — Current MQTT connection status and subscriptions
-- `GET /mqtt/messages` — Thread-safe list of received MQTT messages
+1. Start FastAPI inside `D:\IETP\IETP-GROUP-49\mqtt-fastapi`:
+   ```cmd
+   .venv\Scripts\activate.bat
+   uvicorn app.main:app --reload
+   ```
+2. Start either your **Wokwi ESP32 simulation** (on `broker.emqx.io:1883`) or the local simulator against Mosquitto:
+   ```cmd
+   python simulator\device.py
+   ```
+3. Check live state:
+   ```cmd
+   curl http://127.0.0.1:8000/status
+   ```
+4. Test manual window control (e.g., 45°):
+   ```cmd
+   curl -X POST "http://127.0.0.1:8000/control" -H "Content-Type: application/json" -d "{\"mode\":\"manual\",\"angle\":45}"
+   ```
+5. Switch back to automatic regulation:
+   ```cmd
+   curl -X POST "http://127.0.0.1:8000/control" -H "Content-Type: application/json" -d "{\"mode\":\"automatic\"}"
+   ```
