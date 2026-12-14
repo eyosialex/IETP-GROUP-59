@@ -195,4 +195,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Welcome Back'), findsOneWidget);
   });
+
+  testWidgets('WelcomeScreen handles zero-height viewport without BoxConstraints error', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 0);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(buildApp());
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+  });
 }

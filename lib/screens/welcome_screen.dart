@@ -21,11 +21,14 @@ class WelcomeScreen extends ConsumerWidget {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final heroHeight = (constraints.maxHeight * 0.42).clamp(220.0, 340.0);
+            final minHeight = constraints.maxHeight.isFinite
+                ? (constraints.maxHeight - 40.0).clamp(0.0, double.infinity)
+                : 0.0;
             return SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  minHeight: constraints.maxHeight - 40,
+                  minHeight: minHeight,
                 ),
                 child: IntrinsicHeight(
                   child: Column(
