@@ -20,7 +20,7 @@ class SmartFacadeState {
     this.lightIntensity,
     this.calculatedAngle,
     this.actualServoPosition,
-    this.deviceIp = '10.2.47.84:8000',
+    this.deviceIp = '127.0.0.1:8000',
     this.isConnected = true,
     this.mqttConnected = false,
     this.deviceAvailable = false,

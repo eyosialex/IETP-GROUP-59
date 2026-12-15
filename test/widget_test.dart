@@ -122,7 +122,7 @@ void main() {
     expect(
       recordedRequests.any(
         (entry) =>
-            entry.contains('POST http://10.2.47.84:8000/control') &&
+            entry.contains('POST http://127.0.0.1:8000/control') &&
             entry.contains('"mode":"manual"'),
       ),
       isTrue,
