@@ -55,6 +55,22 @@ class SmartFacadeState {
   bool get isDark => themeMode == ThemeMode.dark;
   bool get isAutomatic => operatingMode == OperatingMode.automatic;
 
+  String get formattedTemperature {
+    final value = temperatureCelsius;
+    if (value == null) return '--';
+    return value == value.roundToDouble()
+        ? '${value.round()}°C'
+        : '${value.toStringAsFixed(1)}°C';
+  }
+
+  String get formattedHumidity {
+    final value = humidityPercent;
+    if (value == null) return '--';
+    return value == value.roundToDouble()
+        ? '${value.round()}%'
+        : '${value.toStringAsFixed(1)}%';
+  }
+
   SmartFacadeState copyWith({
     ThemeMode? themeMode,
     AppLanguage? language,

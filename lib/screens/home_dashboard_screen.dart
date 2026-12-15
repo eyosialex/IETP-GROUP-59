@@ -9,20 +9,6 @@ import '../widgets/brand_widgets.dart';
 class HomeDashboardScreen extends ConsumerWidget {
   const HomeDashboardScreen({super.key});
 
-  String _formatTemperature(double? value) {
-    if (value == null) return '--';
-    return value == value.roundToDouble()
-        ? '${value.round()}°C'
-        : '${value.toStringAsFixed(1)}°C';
-  }
-
-  String _formatHumidity(double? value) {
-    if (value == null) return '--';
-    return value == value.roundToDouble()
-        ? '${value.round()}%'
-        : '${value.toStringAsFixed(1)}%';
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(smartFacadeProvider);
@@ -130,7 +116,7 @@ class HomeDashboardScreen extends ConsumerWidget {
             _SensorMetricCard(
               icon: Icons.thermostat,
               label: s.temperature,
-              value: _formatTemperature(state.temperatureCelsius),
+              value: state.formattedTemperature,
             ),
             const SizedBox(height: 14),
             Row(
@@ -139,7 +125,7 @@ class HomeDashboardScreen extends ConsumerWidget {
                   child: _SensorMetricCard(
                     icon: Icons.water_drop_outlined,
                     label: s.humidity,
-                    value: _formatHumidity(state.humidityPercent),
+                    value: state.formattedHumidity,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -157,48 +143,63 @@ class HomeDashboardScreen extends ConsumerWidget {
             const SizedBox(height: 14),
             SurfaceCard(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    s.systemStatus,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      color: colors.textSecondary,
-                    ),
+                  Row(
+                    children: [
+                      Text(
+                        s.systemStatus,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: colors.textSecondary,
+                        ),
+                      ),
+                      const Spacer(),
+                      if (state.isConnected && !state.isReconnecting) ...[
+                        Text(
+                          '${s.esp32Device}: ${state.deviceAvailable ? 'Online' : (state.deviceStatus == 'waiting' ? s.waiting : s.offline)}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: state.isConnected
+                              ? colors.accentGreen
+                              : colors.destructive,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      Text(
+                        state.isReconnecting
+                            ? s.reconnecting
+                            : (state.isConnected ? s.connected : s.offline),
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                    ],
                   ),
-                  const Spacer(),
-                  if (state.isConnected && !state.isReconnecting) ...[
+                  if (!state.isConnected && state.lastError != null) ...[
+                    const SizedBox(height: 6),
                     Text(
-                      '${s.esp32Device}: ${state.deviceAvailable ? 'Online' : (state.deviceStatus == 'waiting' ? s.waiting : s.offline)}',
+                      '${state.lastError} (${state.deviceIp})',
                       style: TextStyle(
-                        fontSize: 12,
-                        color: colors.textSecondary,
+                        fontSize: 11.5,
+                        color: colors.destructive,
                       ),
                     ),
-                    const SizedBox(width: 10),
                   ],
-                  Container(
-                    width: 7,
-                    height: 7,
-                    decoration: BoxDecoration(
-                      color: state.isConnected
-                          ? colors.accentGreen
-                          : colors.destructive,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 7),
-                  Text(
-                    state.isReconnecting
-                        ? s.reconnecting
-                        : (state.isConnected ? s.connected : s.offline),
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: colors.textPrimary,
-                    ),
-                  ),
                 ],
               ),
             ),
