@@ -14,6 +14,7 @@ class NodeMcuStatus {
     this.lightIntensity,
     this.calculatedAngle,
     this.actualServoPosition,
+    this.movementStatus,
     this.mqttConnected,
     this.deviceAvailable,
     this.deviceStatus,
@@ -26,6 +27,7 @@ class NodeMcuStatus {
   final int? lightIntensity;
   final int? calculatedAngle;
   final int? actualServoPosition;
+  final String? movementStatus;
   final bool? mqttConnected;
   final bool? deviceAvailable;
   final String? deviceStatus;
@@ -49,6 +51,7 @@ class NodeMcuStatus {
       lightIntensity: rawLight,
       calculatedAngle: rawCalcAngle,
       actualServoPosition: rawActualPos,
+      movementStatus: json['movement_status'] as String?,
       mqttConnected: json['mqtt_connected'] as bool?,
       deviceAvailable: json['device_available'] as bool?,
       deviceStatus: json['device_status'] as String?,

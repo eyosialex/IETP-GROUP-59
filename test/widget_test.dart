@@ -132,12 +132,16 @@ void main() {
   testWidgets('Home Dashboard and Control support FastAPI 0-180 angle, humidity, and light', (
     tester,
   ) async {
+    final controlPayloads = <String>[];
     final service = NodeMcuService(
       client: MockClient((request) async {
         if (request.url.path == '/status') {
           return http.Response(
             jsonEncode({
               'angle': 135,
+              'calculated_angle': 88,
+              'actual_servo_position': 135,
+              'movement_status': 'positioned',
               'temperature': 28.5,
               'humidity': 60.0,
               'light': 1500,
@@ -150,6 +154,7 @@ void main() {
           );
         }
         if (request.url.path == '/control') {
+          controlPayloads.add(request.body);
           return http.Response(request.body, 200);
         }
         return http.Response('Not found', 404);
@@ -168,6 +173,13 @@ void main() {
     await tester.tap(find.text('Control'));
     await tester.pumpAndSettle();
 
+    expect(find.text('TEMPERATURE & LIGHT REGULATION'), findsOneWidget);
+    expect(find.text('Positioned'), findsOneWidget);
+    expect(find.text('28.5°C'), findsOneWidget);
+    expect(find.text('1500'), findsOneWidget);
+    expect(find.text('88°'), findsOneWidget);
+    expect(find.text('135°'), findsNWidgets(2));
+
     await tester.tap(find.text('Manual'));
     await tester.pumpAndSettle();
 
@@ -175,6 +187,17 @@ void main() {
     final slider = tester.widget<Slider>(find.byType(Slider));
     expect(slider.max, 180.0);
     expect(slider.value, 135.0);
+
+    await tester.ensureVisible(find.text('Balanced 90°'));
+    await tester.tap(find.text('Balanced 90°'));
+    await tester.pumpAndSettle();
+
+    expect(
+      controlPayloads.any(
+        (body) => body.contains('"mode":"manual"') && body.contains('"angle":90'),
+      ),
+      isTrue,
+    );
   });
 
   testWidgets('Settings edits NodeMCU IP, switches theme/language, and logs out', (

@@ -151,6 +151,34 @@ class AppStrings {
   String get closedLabel => _pick('Closed', 'ዝግ', 'Cufaa');
   String get balancedLabel => _pick('Balanced', 'ሚዛናዊ', 'Madaalawaa');
   String get fullOpenLabel => _pick('Full Open', 'ሙሉ ክፍት', 'Guutuu Banaa');
+  String get sensorRegulation => _pick(
+    'TEMPERATURE & LIGHT REGULATION',
+    'የሙቀት እና ብርሃን ቁጥጥር',
+    'TO’ANNOO HO’AA FI IFAA',
+  );
+  String get calculatedAngle => _pick(
+    'Calculated Angle',
+    'የተሰላ አንግል',
+    'Kofa Herregame',
+  );
+  String get actualServoPosition => _pick(
+    'Actual Servo',
+    'ትክክለኛ ሰርቮ',
+    'Bakka Servo',
+  );
+  String get tempOpensHint => _pick(
+    'Higher temp opens window',
+    'ከፍተኛ ሙቀት መስኮቱን ይከፍታል',
+    'Ho’i olaanaan foddaa bana',
+  );
+  String get lightReducesHint => _pick(
+    'Higher light reduces glare',
+    'ከፍተኛ ብርሃን መክፈቻውን ይቀንሳል',
+    'Ifni olaanaan banaa hir’isa',
+  );
+  String get servoPositioned => _pick('Positioned', 'ተቀምጧል', 'Dhaabbateera');
+  String get servoMoving => _pick('Moving', 'በመንቀሳቀስ ላይ', 'Socho’aa jira');
+  String get servoIdle => _pick('Idle', 'ዝግጁ', 'Qophaa’aa');
 
   // Settings screen
   String get settings => _pick('Settings', 'ቅንብሮች', 'Qindaa’ina');

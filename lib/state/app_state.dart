@@ -20,6 +20,7 @@ class SmartFacadeState {
     this.lightIntensity,
     this.calculatedAngle,
     this.actualServoPosition,
+    this.movementStatus = 'idle',
     this.deviceIp = '127.0.0.1:8000',
     this.isConnected = true,
     this.mqttConnected = false,
@@ -41,6 +42,7 @@ class SmartFacadeState {
   final int? lightIntensity;
   final int? calculatedAngle;
   final int? actualServoPosition;
+  final String movementStatus;
   final String deviceIp;
   final bool isConnected;
   final bool mqttConnected;
@@ -84,6 +86,7 @@ class SmartFacadeState {
     bool clearLight = false,
     int? calculatedAngle,
     int? actualServoPosition,
+    String? movementStatus,
     String? deviceIp,
     bool? isConnected,
     bool? mqttConnected,
@@ -112,6 +115,7 @@ class SmartFacadeState {
           : (lightIntensity ?? this.lightIntensity),
       calculatedAngle: calculatedAngle ?? this.calculatedAngle,
       actualServoPosition: actualServoPosition ?? this.actualServoPosition,
+      movementStatus: movementStatus ?? this.movementStatus,
       deviceIp: deviceIp ?? this.deviceIp,
       isConnected: isConnected ?? this.isConnected,
       mqttConnected: mqttConnected ?? this.mqttConnected,
@@ -176,6 +180,7 @@ class SmartFacadeNotifier extends StateNotifier<SmartFacadeState> {
       clearLight: status.lightIntensity == null,
       calculatedAngle: status.calculatedAngle,
       actualServoPosition: status.actualServoPosition,
+      movementStatus: status.movementStatus ?? state.movementStatus,
       operatingMode: status.mode,
       mqttConnected: status.mqttConnected ?? state.mqttConnected,
       deviceAvailable: status.deviceAvailable ?? state.deviceAvailable,
